@@ -1,10 +1,11 @@
 import datetime
+import warnings
 
 import pandas as pd
 import pytest
 
 import ruleframe.computed as computed_module
-from ruleframe import validate_dataframe
+from ruleframe import RuleBundle, validate_dataframe
 from ruleframe.computed import (
     _compute_days_since_today,
     _compute_years_since_year,
@@ -201,6 +202,43 @@ def test_coalesce_works_with_string_columns() -> None:
     assert result.iloc[1] == "hello"
 
 
+def test_numeric_object_coalesce_can_feed_round() -> None:
+    df = pd.DataFrame({"A": [None, 1.5, None], "B": [2.5, None, None]}, dtype=object)
+    bundle = RuleBundle.from_json_dict(
+        {
+            "computed_columns": [
+                {"name": "Best", "type": "coalesce", "columns": ["A", "B"]},
+                {"name": "Rounded", "type": "round", "column": "Best", "decimals": 0},
+            ],
+            "rules": [
+                {"id": "rounded_value", "fail_when": {"column": "Rounded", "equals": 2}},
+                {"id": "missing", "fail_when": {"column": "Rounded", "is_blank": True}},
+            ],
+        }
+    )
+
+    result = validate_dataframe(df, bundle)
+
+    assert result.annotated["Best"].iloc[:2].tolist() == [2.5, 1.5]
+    assert result.annotated["Rounded"].iloc[:2].tolist() == [2.0, 2.0]
+    assert pd.isna(result.annotated["Rounded"].iloc[2])
+    assert [(f.row_index, f.rule_id) for f in result.findings] == [
+        (0, "rounded_value"),
+        (1, "rounded_value"),
+        (2, "missing"),
+    ]
+    pd.testing.assert_frame_equal(result.annotated[df.columns], df)
+
+
+def test_coalesce_preserves_mixed_values_without_stringifying_numbers() -> None:
+    df = pd.DataFrame({"A": ["x", None, None], "B": [1.5, 2.5, None]})
+    result = compute_column(df, {"type": "coalesce", "columns": ["A", "B"]})
+
+    assert result.iloc[0] == "x"
+    assert result.iloc[1] == 2.5
+    assert pd.isna(result.iloc[2])
+
+
 # ---------------------------------------------------------------------------
 # group_sum
 # ---------------------------------------------------------------------------
@@ -301,6 +339,32 @@ def test_group_count_with_filter_maps_count_to_all_group_rows() -> None:
     assert result.iloc[1] == 1  # P1 count is mapped to every row in the group
     assert result.iloc[2] == 1  # P2 has 1 Active row
     assert result.iloc[3] == 0  # P3 has no Active rows
+
+
+@pytest.mark.parametrize("filtered", [False, True])
+def test_categorical_groups_preserve_mapped_totals_and_counts(filtered: bool) -> None:
+    df = pd.DataFrame(
+        {
+            "Group": pd.Categorical(
+                ["a", "a", "b", "c", None], categories=["a", "b", "c", "unused"]
+            ),
+            "Value": [1.25, 2.25, 4.25, 8.25, 16.25],
+            "Keep": [True, True, True, False, True],
+        }
+    )
+    for kind in ["group_sum", "group_count"]:
+        spec = {"type": kind, "group_by": "Group", "value_column": "Value"}
+        if filtered:
+            spec["filter"] = {"column": "Keep", "equals": True}
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", FutureWarning)
+            result = compute_column(df, spec)
+
+        if kind == "group_sum":
+            expected = [3.5, 3.5, 4.25, float("nan") if filtered else 8.25, float("nan")]
+        else:
+            expected = [2.0, 2.0, 1.0, 0.0 if filtered else 1.0, 0.0 if filtered else float("nan")]
+        pd.testing.assert_series_equal(result, pd.Series(expected), check_names=False)
 
 
 # ---------------------------------------------------------------------------

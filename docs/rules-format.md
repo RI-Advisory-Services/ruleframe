@@ -218,9 +218,12 @@ Flexible parsing is the default. It accepts values such as:
 - Python `date` or `datetime` values
 - timezone-aware datetime values
 
-Ambiguous month/day strings are interpreted month-first. Timezone-aware values are converted to
-UTC before timezone information is removed, so values near midnight may shift calendar dates. To
-require a specific format, set `settings.date_format`.
+Ambiguous month/day strings are interpreted month-first. Already-typed timezone-aware datetime
+columns are converted to UTC before timezone information is removed, so values near midnight may
+shift calendar dates. Timezone-bearing strings and mixed naive/aware or mixed-offset inputs have
+known parsing inconsistencies; pandas 3 compatibility does not change or expand timezone support.
+For predictable timezone handling, prepare those columns as UTC datetime values before validation.
+To require a specific format, set `settings.date_format`.
 
 ```yaml
 settings:
@@ -229,6 +232,11 @@ settings:
 
 Unparseable date values become blank values for validation purposes. Time components are
 discarded; RuleFrame works with calendar dates.
+
+Date operations do not promise a particular datetime storage resolution such as
+`datetime64[ns]`. Pandas may use seconds, milliseconds, microseconds, or nanoseconds.
+Representable date ranges depend on pandas and the input dtype; business date limits should
+be expressed as rules rather than inferred from nanosecond storage bounds.
 
 ## Type Inference And Coercion
 

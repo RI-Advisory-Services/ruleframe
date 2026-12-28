@@ -259,7 +259,8 @@ def compute_column(df: pd.DataFrame, spec: dict[str, Any]) -> pd.Series:
         return numerator / denominator.where(denominator != 0)
     if column_type == "coalesce":
         columns = computed_source_columns(spec)
-        return df[columns].bfill(axis=1).iloc[:, 0]
+        # pandas 3 no longer infers numeric dtypes from object data during bfill.
+        return df[columns].bfill(axis=1).iloc[:, 0].infer_objects()
     if column_type == "group_sum":
         result = _compute_group_sum(df, spec)
         return _normalize_integral_result(result)
@@ -318,10 +319,10 @@ def _compute_group_sum(df: pd.DataFrame, spec: dict[str, Any]) -> pd.Series:
     filter_spec: dict[str, Any] | None = spec.get("filter")
     if filter_spec:
         mask: pd.Series = df[filter_spec["column"]] == filter_spec["equals"]
-        group_totals = values[mask].groupby(df.loc[mask, group_by]).sum(min_count=1)
+        group_totals = values[mask].groupby(df.loc[mask, group_by], observed=False).sum(min_count=1)
         return df[group_by].map(group_totals)
     else:
-        group_totals = values.groupby(df[group_by]).sum(min_count=1)
+        group_totals = values.groupby(df[group_by], observed=False).sum(min_count=1)
         return df[group_by].map(group_totals)
 
 
@@ -330,11 +331,11 @@ def _compute_group_count(df: pd.DataFrame, spec: dict[str, Any]) -> pd.Series:
     filter_spec: dict[str, Any] | None = spec.get("filter")
     if filter_spec:
         mask: pd.Series = df[filter_spec["column"]] == filter_spec["equals"]
-        group_counts = df.loc[mask].groupby(group_by).size()
+        group_counts = df.loc[mask].groupby(group_by, observed=False).size()
         result = df[group_by].map(group_counts)
         return result.fillna(0)
     else:
-        group_counts = df.groupby(group_by).size()
+        group_counts = df.groupby(group_by, observed=False).size()
         return df[group_by].map(group_counts)
 
 

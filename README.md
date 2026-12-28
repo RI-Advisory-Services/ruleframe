@@ -18,6 +18,23 @@ change before a stable `1.0.0` release.
 pip install ruleframe
 ```
 
+### Compatibility
+
+RuleFrame supports Python 3.10 through 3.15:
+
+| Python | pandas |
+| --- | --- |
+| 3.10 | 2.x (2.0 or newer) |
+| 3.11-3.14 | Compatible 2.x and 3.x releases |
+| 3.15 | 3.0.6 or newer, below 4.0 |
+
+Python 3.15 requires a pandas release that supports that interpreter. CI covers the
+supported boundaries and current releases; see [Contributing](CONTRIBUTING.md).
+
+Date operations use calendar-day granularity, not a fixed datetime storage resolution.
+Pandas-native string dtypes and missing-value representations may differ across pandas
+versions; RuleFrame's blank checks handle these differences.
+
 ## Quick Start
 
 ```python

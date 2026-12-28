@@ -16,6 +16,8 @@ returns structured results.
   computed-column operations.
 - [Validation results](validation-results.md): `ValidationResult`, findings, annotated output,
   summary output, and coercion details.
+- [Pandas 3 compatibility review](pandas-3-compatibility-review.md): exploratory findings, risks,
+  decisions, and a proposed validation plan for supporting pandas 3.x.
 
 ## Minimal Bundle
 

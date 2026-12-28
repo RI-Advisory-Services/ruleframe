@@ -153,7 +153,7 @@ def _execute_rule_bundle(
     computed_names = collect_computed_column_names(bundle.computed_columns)
     for col_name in computed_names:
         if col_name in working_df.columns:
-            annotated[col_name] = working_df[col_name].values
+            annotated[col_name] = working_df[col_name]
 
     annotated[_validation_errors_column(bundle)] = [
         " | ".join(messages_by_row.get(i, [])) for i, _ in enumerate(annotated.index)
