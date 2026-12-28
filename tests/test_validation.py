@@ -1,6 +1,7 @@
 import datetime
 from io import StringIO
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -138,12 +139,13 @@ def test_string_computed_columns_preserve_blanks_and_input(
 
 @pytest.mark.parametrize(("unit", "year"), [("ns", 2024), ("us", 2024), ("us", 2500)])
 def test_date_rules_compare_calendar_days_across_resolutions(unit: str, year: int) -> None:
+    # Avoid pandas 2.0's nanosecond conversion of Python datetime objects.
     df = pd.DataFrame(
         {
-            "Start": pd.Series(
+            "Start": np.array(
                 [datetime.datetime(year, 1, 15, 23, 59), None], dtype=f"datetime64[{unit}]"
             ),
-            "End": pd.Series(
+            "End": np.array(
                 [datetime.datetime(year, 1, 15, 1), datetime.datetime(year, 1, 16)],
                 dtype=f"datetime64[{unit}]",
             ),
