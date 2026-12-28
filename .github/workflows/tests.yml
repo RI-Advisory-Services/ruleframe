@@ -7,11 +7,42 @@ on:
 
 jobs:
   test:
+    name: Python ${{ matrix.python-version }} / pandas ${{ matrix.pandas }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        include:
+          - python-version: "3.10"
+            pandas: "==2.0.0"
+            numpy: "<2"
+            stubs: "<3"
+          - python-version: "3.10"
+            pandas: ">=2.3,<3"
+            stubs: "<3"
+          - python-version: "3.11"
+            pandas: ">=2.3,<3"
+            stubs: "<3"
+          - python-version: "3.11"
+            pandas: "==3.0.0"
+            stubs: ">=3,<4"
+          - python-version: "3.12"
+            pandas: ">=3,<4"
+            stubs: ">=3,<4"
+            pyarrow: true
+          - python-version: "3.13"
+            pandas: ">=3,<4"
+            stubs: ">=3,<4"
+          - python-version: "3.14"
+            pandas: ">=3,<4"
+            stubs: ">=3,<4"
+          - python-version: "3.15"
+            pandas: "==3.0.6"
+            stubs: ">=3,<4"
+          - python-version: "3.15"
+            pandas: ">=3.0.6,<4"
+            stubs: ">=3,<4"
+            wheel: true
 
     steps:
       - name: Checkout
@@ -25,7 +56,25 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          python -m pip install -e ".[dev]" \
+            "pandas${{ matrix.pandas }}" \
+            "pandas-stubs${{ matrix.stubs }}" \
+            "numpy${{ matrix.numpy }}"
+
+      - name: Install optional Arrow string backend
+        if: matrix.pyarrow == true
+        run: python -m pip install pyarrow
+
+      - name: Check installed dependencies
+        run: python -m pip check
 
       - name: Run tests
-        run: pytest --cov=ruleframe --cov-report=term-missing
+        run: python -W default::DeprecationWarning -m pytest --cov=ruleframe --cov-report=term-missing
+
+      - name: Build and test installed wheel
+        if: matrix.wheel == true
+        run: |
+          python -m build
+          python -m twine check dist/*
+          python -m pip install --force-reinstall --no-deps dist/*.whl
+          python -W default::DeprecationWarning -m pytest

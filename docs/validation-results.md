@@ -64,6 +64,14 @@ column. Rows with no findings receive an empty string in that column.
 
 `to_annotated_dataframe()` returns a copy.
 
+Original source columns retain their input values and dtypes. Computed columns retain their
+working-DataFrame dtypes when copied into the annotated output.
+
+Generated report columns use pandas-native dtype inference. In pandas 3, string columns
+typically use `str` rather than `object`, and missing strings may be represented by `NaN`
+instead of `None`. Use `pd.isna()` to inspect missing values rather than checking a particular
+sentinel. These representation differences do not change RuleFrame's blank semantics.
+
 ## Summary DataFrame
 
 Use `to_summary_dataframe()` to count findings by rule and severity:
@@ -100,7 +108,7 @@ has:
 | --- | --- |
 | `column` | Column that was coerced. |
 | `target_type` | Currently `numeric`. |
-| `input_dtype` | pandas dtype before coercion. |
+| `input_dtype` | Exact pandas dtype string before coercion, such as `object` or `str`. |
 | `total_non_null` | Non-null values before coercion. |
 | `coerced_successfully` | Values that remained non-null after coercion. |
 | `coercion_failures` | Non-null values that became NaN during coercion. |

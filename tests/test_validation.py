@@ -1,3 +1,7 @@
+import datetime
+from io import StringIO
+
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -70,6 +74,100 @@ def test_summary_dataframe_has_counts(sample_df, sample_bundle) -> None:
     summary = result.to_summary_dataframe()
     assert not summary.empty
     assert set(summary.columns) == {"rule_id", "severity", "count"}
+
+
+@pytest.mark.parametrize("storage", ["python", "pyarrow"])
+@pytest.mark.parametrize(
+    ("source", "dtype"),
+    [("constructor", None), ("csv", None), ("constructor", "object"), ("constructor", "string")],
+)
+def test_string_computed_columns_preserve_blanks_and_input(
+    storage: str, source: str, dtype: str | None
+) -> None:
+    if storage == "pyarrow":
+        pytest.importorskip("pyarrow")
+    with pd.option_context("mode.string_storage", storage):
+        if source == "csv":
+            df = pd.read_csv(StringIO("A,B\nx,\n,y\n,\n  ,z\n"))
+        else:
+            df = pd.DataFrame(
+                {"A": ["x", None, None, "  "], "B": [None, "y", None, "z"]}, dtype=dtype
+            )
+        df.index = [7, 7, 2, 9]
+        original = df.copy()
+        bundle = RuleBundle.from_json_dict(
+            {
+                "computed_columns": [
+                    {"name": "Alias", "type": "alias", "column": "A"},
+                    {"name": "Best", "type": "coalesce", "columns": ["A", "B"]},
+                ],
+                "rules": [
+                    {"id": "missing", "fail_when": {"column": "Best", "is_blank": True}},
+                    {"id": "match", "fail_when": {"column": "Alias", "equals": "x"}},
+                ],
+            }
+        )
+
+        result = validate_dataframe(df, bundle)
+
+        pd.testing.assert_frame_equal(df, original)
+        pd.testing.assert_frame_equal(result.annotated[df.columns], original)
+        assert result.working_dataframe is not None
+        for column in ["Alias", "Best"]:
+            pd.testing.assert_series_equal(
+                result.annotated[column], result.working_dataframe[column]
+            )
+        assert result.annotated["Best"].iloc[:2].tolist() == ["x", "y"]
+        assert pd.isna(result.annotated["Best"].iloc[2])
+        assert result.annotated["Best"].iloc[3] == "  "
+        assert [(f.row_index, f.rule_id) for f in result.findings] == [
+            (0, "match"),
+            (2, "missing"),
+            (3, "missing"),
+        ]
+        assert result.to_findings_dataframe()["row_index"].tolist() == [0, 2, 3]
+        assert result.to_summary_dataframe().set_index("rule_id")["count"].to_dict() == {
+            "match": 1,
+            "missing": 2,
+        }
+        result.working_dataframe.iloc[0, result.working_dataframe.columns.get_loc("Alias")] = (
+            "changed"
+        )
+        assert result.annotated["Alias"].iloc[0] == "x"
+        pd.testing.assert_frame_equal(df, original)
+
+
+@pytest.mark.parametrize(("unit", "year"), [("ns", 2024), ("us", 2024), ("us", 2500)])
+def test_date_rules_compare_calendar_days_across_resolutions(unit: str, year: int) -> None:
+    # Avoid pandas 2.0's nanosecond conversion of Python datetime objects.
+    df = pd.DataFrame(
+        {
+            "Start": np.array(
+                [datetime.datetime(year, 1, 15, 23, 59), None], dtype=f"datetime64[{unit}]"
+            ),
+            "End": np.array(
+                [datetime.datetime(year, 1, 15, 1), datetime.datetime(year, 1, 16)],
+                dtype=f"datetime64[{unit}]",
+            ),
+        }
+    )
+    bundle = RuleBundle.from_json_dict(
+        {
+            "computed_columns": [
+                {"name": "Days", "type": "date_diff", "start_column": "Start", "end_column": "End"}
+            ],
+            "rules": [
+                {"id": "same_day", "fail_when": {"column": "Start", "date_equals_column": "End"}}
+            ],
+        }
+    )
+
+    result = validate_dataframe(df, bundle)
+
+    assert [(f.row_index, f.rule_id) for f in result.findings] == [(0, "same_day")]
+    assert result.annotated["Days"].iloc[0] == 0
+    assert pd.isna(result.annotated["Days"].iloc[1])
+    pd.testing.assert_frame_equal(result.annotated[df.columns], df)
 
 
 def test_validation_supports_split_node_fixture(

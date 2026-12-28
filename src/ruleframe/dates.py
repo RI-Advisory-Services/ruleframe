@@ -1,9 +1,9 @@
 """Canonical date parsing and normalization utilities for RuleFrame.
 
-All date handling in the library flows through this module. The internal
-representation for date columns is tz-naive ``datetime64[ns]`` with the time
-component truncated to midnight. Hours, minutes, and timezone offsets are
-intentionally discarded — the library works with calendar dates only.
+All date handling in the library flows through this module. Date columns use
+pandas datetime64 storage with the time component truncated to midnight; no
+particular storage resolution is guaranteed. The library works with calendar
+dates only, not sub-day precision.
 
 Parsing strategy (flexible mode, no ``fmt`` supplied):
 - ``pd.to_datetime`` with ``dayfirst=False`` handles the vast majority of
@@ -25,7 +25,7 @@ from dateutil import parser as date_parser
 
 
 def normalize_date_series(series: pd.Series, fmt: str | None = None) -> pd.Series:
-    """Parse and normalize a Series to tz-naive ``datetime64[ns]`` at midnight.
+    """Parse and normalize a Series to pandas datetime64 values at midnight.
 
     Args:
         series: Input series — may contain strings, ``pd.Timestamp`` objects,
@@ -36,8 +36,13 @@ def normalize_date_series(series: pd.Series, fmt: str | None = None) -> pd.Serie
                 flexible parsing is used (``dayfirst=False``).
 
     Returns:
-        A ``datetime64[ns]`` Series. Unparseable values and nulls become ``NaT``.
-        The time component is always truncated to midnight.
+        A datetime64 Series without a guaranteed storage resolution.
+        Unparseable values and nulls become ``NaT``. The time component is
+        truncated to midnight.
+
+    Already-typed timezone-aware Series are converted to UTC and made naive.
+    Timezone-bearing strings and mixed timezone inputs have known limitations;
+    their existing parsing behavior is unchanged.
     """
     # Already a datetime dtype — only need to strip timezone and normalize
     if pd.api.types.is_datetime64_any_dtype(series):

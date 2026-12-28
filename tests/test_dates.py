@@ -3,6 +3,7 @@
 import datetime
 
 import pandas as pd
+import pytest
 
 from ruleframe.dates import normalize_date_series, parse_date_value
 
@@ -62,7 +63,7 @@ def test_normalize_already_datetime64_passthrough() -> None:
     s = pd.to_datetime(pd.Series(["2024-01-15", "2024-03-25"]))
     result = normalize_date_series(s)
     assert result.iloc[0] == pd.Timestamp("2024-01-15")
-    assert result.dtype == "datetime64[ns]"
+    assert pd.api.types.is_datetime64_any_dtype(result)
 
 
 def test_normalize_already_datetime64_drops_time() -> None:
@@ -77,7 +78,7 @@ def test_normalize_tz_aware_strips_timezone() -> None:
     s = pd.to_datetime(pd.Series(["2024-01-15T14:00:00-05:00"]), utc=True)
     result = normalize_date_series(s)
     assert result.dt.tz is None
-    assert result.dtype == "datetime64[ns]"
+    assert pd.api.types.is_datetime64_any_dtype(result)
     # UTC conversion: 14:00 ET = 19:00 UTC → still 2024-01-15 calendar date
     assert result.iloc[0] == pd.Timestamp("2024-01-15")
 
@@ -109,6 +110,25 @@ def test_normalize_returns_datetime64_dtype() -> None:
     s = pd.Series(["2024-01-15"])
     result = normalize_date_series(s)
     assert pd.api.types.is_datetime64_any_dtype(result)
+
+
+@pytest.mark.parametrize("unit", ["s", "ms", "us", "ns"])
+def test_normalize_datetime_resolutions_to_calendar_dates(unit: str) -> None:
+    s = pd.Series(
+        [datetime.datetime(2024, 1, 15, 9, 30), datetime.datetime(2024, 1, 15, 23, 59), None],
+        dtype=f"datetime64[{unit}]",
+        index=[5, 2, 8],
+    )
+    original = s.copy()
+
+    result = normalize_date_series(s)
+
+    assert pd.api.types.is_datetime64_any_dtype(result)
+    assert result.dt.tz is None
+    assert result.iloc[0] == result.iloc[1] == pd.Timestamp("2024-01-15")
+    assert pd.isna(result.iloc[2])
+    pd.testing.assert_index_equal(result.index, s.index)
+    pd.testing.assert_series_equal(s, original)
 
 
 # ===========================================================================

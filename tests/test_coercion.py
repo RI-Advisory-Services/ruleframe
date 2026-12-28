@@ -275,7 +275,7 @@ class TestApplyNumericCoercion:
         assert working["B"].tolist() == ["x", "y", "z"]  # string columns untouched
         assert len(log) == 1
         assert log[0].column == "A"
-        assert log[0].input_dtype == "object"
+        assert log[0].input_dtype == str(df["A"].dtype)
         assert log[0].coercion_failures == 0
 
     def test_integer_input_rejects_fractional_values(self) -> None:
@@ -539,7 +539,7 @@ class TestValidateDataframeCoercion:
         rule_ids = [f.rule_id for f in result.findings]
         assert rule_ids.count("high_amount") == 2
         # Original dtype preserved in annotated output
-        assert result.annotated["Amount"].dtype == object
+        pd.testing.assert_series_equal(result.annotated["Amount"], df["Amount"])
         # Working df has numeric
         assert pd.api.types.is_numeric_dtype(result.working_dataframe["Amount"])
 
